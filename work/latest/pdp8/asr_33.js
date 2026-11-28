@@ -173,9 +173,9 @@ function TxtMonitor(scr_elem, color, bckg, width, bellclr = null, buf = 10000, c
     return {kbd, display};
 }
 
-async function ASR_33(cpu, memo, tnum, addr = 0o03) {
-    let [scr_elem, kbd_elem, con_elem] = createUI(
-            addTab(`asr33${addr}`, `ASR-33[${fmt(addr, 2)}]`, tnum, true),
+function ASR_UI(tnum, id, name) {
+    const [scr_elem, kbd_elem, con_elem] = createUI(
+            addTab(id, name, tnum, true),
             'asr', `asr${tnum}`, '45px', 26, 5, '20px', '738px', '480px', `
 @font-face { font-family: 'Teletype'; src: url('pdp8/Teletype33.ttf'); }
 .smkey { font-size: 10px; }
@@ -237,6 +237,11 @@ async function ASR_33(cpu, memo, tnum, addr = 0o03) {
     const elem = document.createElement('pre'); elem.id = scr_elem.id; elem.className = 'scr_asr';
     elem.addEventListener('click', e => kbd_elem['data-inp'].focus());
     scr_elem.replaceWith(elem);
-    const con = TxtMonitor(elem, '#3d3c3a', '#fffade', 72, '#ddfade');
+    return [elem, kbd_elem, con_elem];
+}
+
+async function ASR_33(cpu, memo, tnum, addr = 0o03) {
+    const [scr_elem, kbd_elem, con_elem] = ASR_UI(tnum, `asr33${addr}`, `ASR-33[${fmt(addr, 2)}]`),
+          con = TxtMonitor(scr_elem, '#3d3c3a', '#fffade', 72, '#ddfade');
     return new ASR33(cpu.cpu, addr, kbd_elem, con, con_elem);
 }

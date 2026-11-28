@@ -906,65 +906,7 @@ class MonI4004 extends Monitor {
 async function main() {
     await loadScript('pdp8/asr_33.js');
     const os = URL_OPTS.get('os') ?? 'test',
-          [scr_elem, kbd_elem, con_elem] = (os === 'intel') ? createUI(
-              addTab('emul', 'EMULATOR', 1, true),
-              'asr', 'asr1', '45px', 26, 5, '20px', '738px', '480px', `
-@font-face { font-family: 'Teletype'; src: url('pdp8/Teletype33.ttf'); }
-.smkey { font-size: 10px; }
-.sp_asr { grid-column: span 8; }
-.scr_asr { overflow: auto; font: bold 16px Teletype; }`, `
-<div class='section sec_asr sec_asr_left'>
-    <div class='sp'></div><div class='key key_asr'><span>!</span><span>1</span></div>
-    <div class='key key_asr'><span>"</span><span>2</span></div>
-    <div class='key key_asr'><span>#</span><span>3</span></div>
-    <div class='key key_asr'><span>$</span><span>4</span></div>
-    <div class='key key_asr'><span>%</span><span>5</span></div>
-    <div class='key key_asr'><span>&</span><span>6</span></div>
-    <div class='key key_asr'><span>'</span><span>7</span></div>
-    <div class='key key_asr'><span>(</span><span>8</span></div>
-    <div class='key key_asr'><span>)</span><span>9</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>0</span></div>
-    <div class='key key_asr'><span>*</span><span>:</span></div>
-    <div class='key key_asr'><span>=</span><span>-</span></div><div class='sp'></div>
-    <div class='key key_asr smkey'>ESC</div>
-    <div class='key key_asr'><span class='smkey'>X-ON</span><span>Q</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>W</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>E</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>R</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>T</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>Y</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>U</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>I</span></div>
-    <div class='key key_asr'><span class='smkey'>\u2190</span><span>O</span></div>
-    <div class='key key_asr'><span>@</span><span>P</span></div>
-    <div class='key key_asr smkey'><span>LINE</span><span>FEED</span></div>
-    <div class='key key_asr smkey'><span>RE-</span><span>TURN</span></div>
-    <div class='key key_asr smkey kctrl'>CTRL</div>
-    <div class='key key_asr'><span>&nbsp;</span><span>A</span></div>
-    <div class='key key_asr'><span class='smkey'>X-OFF</span><span>S</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>D</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>F</span></div>
-    <div class='key key_asr'><span class='smkey'>BELL</span><span>G</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>H</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>J</span></div>
-    <div class='key key_asr'><span>[</span><span>K</span></div>
-    <div class='key key_asr'><span>\\</span><span>L</span></div>
-    <div class='key key_asr'><span>+</span><span>;</span></div>
-    <div class='key key_asr smkey'><span>RUB</span><span>OUT</span></div><div class='sp2'></div>
-    <div class='sp'></div><div class='key key_asr smkey kshft'>SHIFT</div>
-    <div class='key key_asr'><span>&nbsp;</span><span>Z</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>X</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>C</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>V</span></div>
-    <div class='key key_asr'><span>&nbsp;</span><span>B</span></div>
-    <div class='key key_asr'><span class='smkey'>\u2191</span><span>N</span></div>
-    <div class='key key_asr'><span>]</span><span>M</span></div>
-    <div class='key key_asr'><span>&lt;</span><span>,</span></div>
-    <div class='key key_asr'><span>&gt;</span><span>.</span></div>
-    <div class='key key_asr'><span>?</span><span>/</span></div>
-    <div class='key key_asr smkey kshft'>SHIFT</div><div class='sp'></div>
-    <div class='sp5'></div><div class='sp4'></div><div class='key key_asr sp_asr'>&nbsp;</div>
-</div>        `) :
+          [scr_elem, kbd_elem, con_elem] = (os === 'intel') ? ASR_UI(1, 'emul', 'EMULATOR') :
           (os === 'calc') ? createUI(
               addTab('emul', 'EMULATOR', 1, true),
               'asr', 'asr1', '45px', 19, 5, '3px', '704px', '480px', `
@@ -1016,13 +958,7 @@ input[type='range'] { accent-color: grey; }`, `
     };
     if (os !== 'intel' && os !== 'calc' && os !== 'test')
         throw new Error(`invalid os: ${os}`);
-    let elem = null;
-    if (os === 'intel') {
-        elem = document.createElement('pre'); elem.id = scr_elem.id; elem.className = 'scr_asr';
-        elem.addEventListener('click', e => kbd_elem['data-inp'].focus());
-        scr_elem.replaceWith(elem);
-    }
-    const con = (os === 'intel') ? TxtMonitor(elem, '#3d3c3a', '#fffade', 72, '#ddfade') :
+    const con = (os === 'intel') ? TxtMonitor(scr_elem, '#3d3c3a', '#fffade', 72, '#ddfade') :
                 (os === 'calc') ? await VT_100(scr_elem, {
                     SCR_WIDTH: 72, SCR_HEIGHT: 24, AA: true,
                     COLORS: ['#f7fcfe', null, null, null, '#d0312d', null, null, '#3d3c3a']
