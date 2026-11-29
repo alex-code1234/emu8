@@ -87,7 +87,7 @@ class ASR33 extends SoftKbd {
             case 'ESC': return 27;
             case 'LINEFEED': return 10;
             case 'RE-TURN': return 13;
-            case 'RUBOUT': return 128;
+            case 'RUBOUT': return 127;
             case 'X-ONQ': return this.fs_ctrl ? 17 : this.fs_shift ? null : 81;
             case 'X-OFFS': return this.fs_ctrl ? 19 : this.fs_shift ? null : 83;
             case 'BELLG': return this.fs_ctrl ? 7 : this.fs_shift ? null : 71;

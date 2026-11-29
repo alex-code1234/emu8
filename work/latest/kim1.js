@@ -138,12 +138,74 @@ function kim1keypad(stop, reset) {
     };
 }
 
+function tty(ram) {
+    let con = null, fn = null, media = '',
+        sending = false, ready = false, count = 0, byte = 0, state = 0, current = 0, bits = 0;
+    const res = {
+        'con': v => con = v,
+        'read': () => { if (con && sending) ready = true; },
+        'write': v => {
+            if (con === null) return;
+            if (sending) {
+                if (ready) {
+                    if (count === 8) {
+                        if (byte !== 0) {
+                            con.display(byte);
+                            if (fn) {
+                                media += String.fromCharCode(byte);
+                                const ln = media.length; // check for XOFF
+                                if (ln > 10 && media.substr(ln - 11, 3) === ';00') {
+                                    if (media.startsWith('\r\n')) media = media.substr(2, ln);
+                                    downloadFile(fn, media); fn = null;
+                                }
+                            }
+                        }
+                        sending = false;
+                    }
+                    byte = (byte >> 1 & 0x7f) | v << 7;
+                    count++; ready = false;
+                }
+            }
+            else if (v === 0) { sending = true; ready = false; count = 0; byte = 0; }
+        },
+        'key': v => {
+            if (con === null) return 0xff;
+            if (v === undefined) switch (state) {
+                case 0: state = 1; return 0x01;
+                case 1: state = 2; return 0x00;
+                case 2:
+                    sending = false; // reading, reset sending flag
+                    if (con.kbd.length === 0) return 0x80;
+                    current = con.kbd.shift(); bits = 0; state = 3;
+                    return 0x00;
+                case 3:
+                    if (bits > 6) state = 2;
+                    return (current & 0x01 << bits++) ? 0x80 : 0x00;
+            } else {
+                con.kbd.push(v);
+                if ((ram[0x1742] & 0x21) === 0x01)
+                    con.display(v);  // HW echo
+            }
+        },
+        'media': () => con?.kbd,
+        'fn': v => { fn = v; media = ''; },
+        'reset': () => {
+            if (con === null) return;
+            fn = null; media = '';
+            sending = false; ready = false; count = 0; byte = 0; state = 0; current = 0; bits = 0;
+            con.kbd.length = 0;
+        }
+    };
+    return res;
+}
+
 function memIO(i6530_2, i6530_3, segs, k1kp) {
     const ram = new Uint8Array(0x10000),
           keys = [0xbf, 0xdf, 0xef, 0xf7, 0xfb, 0xfd, 0xfe],
-          tape = audio();
+          tape = audio(),
+          serial = tty(ram);
     const res = {
-        ram, tape,
+        ram, tape, serial,
         'rd': a => {
             switch (a) {
                 case 0x1706: return i6530_3.count();
@@ -155,10 +217,10 @@ function memIO(i6530_2, i6530_3, segs, k1kp) {
                         case 0: return (key <= 6) ? keys[key] : 0xff;
                         case 1: return (key >= 7 && key <= 13) ? keys[key - 7] : 0xff;
                         case 2: return (key >= 14 && key <= 20) ? keys[key - 14] : 0xff;
-                        case 3: return 0xff;
+                        case 3: return serial.key();
                         default: return 0x80;
                     }
-                case 0x1742: return ram[a];
+                case 0x1742: serial.read(); return ram[a];
                 case 0x1746: return i6530_2.count();
                 case 0x1747: return i6530_2.status();
                 default: return ram[a];
@@ -180,6 +242,7 @@ function memIO(i6530_2, i6530_3, segs, k1kp) {
                     if (ram[0x1743] === 0xbf && v & 0x80 !== 0)
                         tape.bit((ram[0x1744] > 180) ? 0 : 1);
                     ram[a] = v;
+                    serial.write(v & 0x01);
                     if (v >= 0x09 && v <= 0x13) segs.column(v - 0x09 >> 1);
                     break;
                 case 0x1743:
@@ -201,6 +264,29 @@ function memIO(i6530_2, i6530_3, segs, k1kp) {
     };
     tape.setmemo(res);
     return res;
+}
+
+class Kim1Kbd extends SoftKbd {
+    constructor(kbd_elem, con, con_elem, serial) {
+        super(kbd_elem, con, con_elem);
+        this.serial = serial;
+    }
+    trnCtrls(txt) {
+        return (txt === 'SHIFT') ? 2 : (txt === 'CTRL') ? 3 : super.trnCtrls(txt);
+    }
+    translateKey(e, soft) {
+        switch (e.key) {
+            case 'LINEFEED': return 0x0a;
+            case 'RE-TURN': return 0x0d;
+            case 'RUBOUT': return 0x7f;
+            case '\u00a0': return 0x20;
+            default: return super.translateKey(e, soft);
+        }
+    }
+    processKey(val) {
+        if (val >= 97 && val <= 122) val -= 32; // upperCase
+        this.serial.key(val);
+    }
 }
 
 const progs = [
@@ -234,13 +320,29 @@ const progs = [
      03B0: 94 68 29 0F A8 B9 E7 1F 85 95 60 03 00 20 01 02
      03C0: 03 04 05 06 07 08 09 10 10 10 10 F7 DB CF E6 ED
      03D0: FD 87 FF EF F1 F1 F1 F1 ED F6 BE F1 F1 B8 FC F9
-     03E0: F8 D3 F8 DC F8 C0 FC BE ED 87 F9 DE`,      // black jack
+     03E0: F8 D3 F8 DC F8 C0 FC BE ED 87 F9 DE`,           // black jack
     `0200: 20 1F 1F 20 6A 1F C5 60 F0 F6 85 60 C9 0A 90 29
      0210: C9 13 F0 18 C9 12 D0 E8 F8 18 A2 FD B5 FC 75 65
      0220: 95 FC 95 65 E8 30 F5 86 61 D8 10 D4 A9 00 85 61
      0230: A2 02 95 F9 CA 10 FB 30 C7 A4 61 D0 0F E6 61 48
      0240: A2 02 B5 F9 95 62 94 F9 CA 10 F7 68 0A 0A 0A 0A
-     0250: A2 04 0A 26 F9 26 FA 26 FB CA D0 F6 F0 A2` // addition
+     0250: A2 04 0A 26 F9 26 FA 26 FB CA D0 F6 F0 A2`,     // addition
+    `0200: a9 60 8d fa 17 a9 03 8d fb 17 4c c0 03
+     0300: 20 6A 1F C9 01 D0 0D 20 1F 1F 20 6A 1F C9 01 D0
+     0310: 03 4C 05 1C 60
+     0320: A5 82 D0 29 A5 81 38 E5 83 10 24 A5 80 D0 06 A9
+     0330: 1E 85 70 D0 0A A9 01 C5 80 D0 14 A9 28 85 70 A9
+     0340: 01 8D 03 17 EE 02 17 A5 70 AA CA 10 FD 30 DC 60
+     0360: 48 8A 48 98 48 A9 83 8D 04 17 2c 07 17 10 FB E6
+     0370: 80 A9 04 C5 80 D0 38 A9 00 85 80 18 F8 A5 81 69
+     0380: 01 85 81 C9 60 D0 28 A9 00 85 81 A5 82 18 69 01
+     0390: 85 82 C9 60 D0 19 A9 00 85 82 A5 83 18 69 01 85
+     03A0: 83 C9 12 D0 02 E6 84 C9 13 D0 04 A9 01 85 83 D8
+     03B0: A9 F4 8D 0F 17 68 A8 68 AA 68 40
+     03C0: A9 00 85 80 A9 F4 8D 0F 17 A5 81 85 F9 A5 82 85
+     03D0: FA A5 83 85 FB 20 1F 1F 20 00 03 20 20 03 EA EA
+     03E0: EA EA EA EA EA EA EA EA EA EA EA EA EA EA EA EA
+     03F0: EA EA EA EA EA EA EA EA EA EA EA EA 4c C9 03`   // clock (uses interrupt)
 ];
 
 class Kim1Mon extends Monitor {
@@ -255,11 +357,17 @@ class Kim1Mon extends Monitor {
                 tmp = parms[1];
                 if (tmp === 'bj') console.log(this.emu.loadHex(progs[0]));
                 else if (tmp === 'ad') console.log(this.emu.loadHex(progs[1]));
+                else if (tmp === 'hr') console.log(this.emu.loadHex(progs[2]));
                 else console.error('expected name');
                 break;
             case 'term':
+                if (this.term) { console.error('already activated'); break; }
                 this.connect('aV', 'a21', 50, '#5f9ea0'); // AV - A21 connection
-                
+                await loadScript('pdp8/asr_33.js');
+                const [scr_elem, kbd_elem, con_elem] = ASR_UI(2, 'emul', 'ASR-33');
+                this.term = TxtMonitor(scr_elem, '#3d3c3a', '#fffade', 72, '#ddfade');
+                this.emu.memo.serial.con(this.term);
+                this.term.keybrd = new Kim1Kbd(kbd_elem, this.term, con_elem, this.emu.memo.serial);
                 break;
             default: await super.handler(parms, cmd); break;
         } } catch (e) { console.error(e.stack); }
@@ -397,33 +505,31 @@ display: inline-block; }`);
     },
     irq = () =>                          // IRQ process
         cpu.RUN ? cpu.cpu.setInterrupt(0) : undefined,
-    reset = () => {                      // reset system
-        cpu.RUN = false;                 // stop CPU
-        memo.tape.playback(false);
-        (async () => {
-            if (!initialized) {          // inject timers update
-                const original = cpu.cpu.step;
-                cpu.cpu.step = () => {
-                    const result = original();
-                    i6530_2.update(); i6530_3.update();
-                    memo.tape.play();
-                    cycles++;
-                    return result;
-                };
-                initialized = true;
-            }
-            memo.clear();
-            memo.ram.set(loads[2], 0x1c00);
-            memo.wr(0x1c2b, 0x00);                    // !!!fix default TTY delay
-            memo.ram.set([0xea, 0xea, 0xea], 0x1f50); // !!!fix default display handling
-            memo.ram.set(loads[3], 0x1800);
-            memo.wr(0xfffa, memo.rd(0x1ffa)); memo.wr(0xfffb, memo.rd(0x1ffb)); // NMI to memory ext
-            memo.wr(0xfffc, memo.rd(0x1ffc)); memo.wr(0xfffd, memo.rd(0x1ffd)); // RST to memory ext
-            memo.wr(0xfffe, memo.rd(0x1ffe)); memo.wr(0xffff, memo.rd(0x1fff)); // IRQ to memory ext
-            memo.wr(0x17fa, 0x00); memo.wr(0x17fb, 0x1c); // NMI redirect to use stop button
-            memo.wr(0x17fe, 0x00); memo.wr(0x17ff, 0x1c); // IRQ redirect
-            cpu.cpu.reset(); cpu.run();
-        })();
+    reset = async () => {                // reset system
+        if (!initialized) { // inject timers update
+            const original = cpu.cpu.step;
+            cpu.cpu.step = () => {
+                const result = original();
+                i6530_2.update(); i6530_3.update();
+                memo.tape.play();
+                cycles++;
+                return result;
+            };
+            initialized = true;
+        }
+        cpu.RUN = false; await delay(100); // stop CPU
+        memo.serial.reset(); memo.tape.playback(false);
+        memo.clear();
+        memo.ram.set(loads[2], 0x1c00);
+        memo.wr(0x1c2b, 0x00);                    // !!!fix default TTY delay
+        memo.ram.set([0xea, 0xea, 0xea], 0x1f50); // !!!fix default display handling
+        memo.ram.set(loads[3], 0x1800);
+        memo.wr(0xfffa, memo.rd(0x1ffa)); memo.wr(0xfffb, memo.rd(0x1ffb)); // NMI to memory ext
+        memo.wr(0xfffc, memo.rd(0x1ffc)); memo.wr(0xfffd, memo.rd(0x1ffd)); // RST to memory ext
+        memo.wr(0xfffe, memo.rd(0x1ffe)); memo.wr(0xffff, memo.rd(0x1fff)); // IRQ to memory ext
+        memo.wr(0x17fa, 0x00); memo.wr(0x17fb, 0x1c); // NMI redirect to use stop button
+        memo.wr(0x17fe, 0x00); memo.wr(0x17ff, 0x1c); // IRQ redirect
+        cpu.cpu.reset(); cpu.run();
     };
     let initialized = false;
     const segs = segments(draw);         // segments driver
