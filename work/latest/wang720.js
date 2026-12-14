@@ -13,7 +13,7 @@ function Display(scr) {
         let res = false, s;
         if (fxd || n < 29)
             s = (d === 15) ? ' ' :
-                (n === 3 || n === 29) ? (d & 0x1) ? '-' : '+' :
+                (n === 3 || n === 29) ? (d & 0x1) ? '-' : prvprg ? ' ' : '+' :
                 d.toString(16).toUpperCase();
         else s = ' ';
         if (ln[n] !== s) { ln[n] = s; res = true; };
@@ -356,7 +356,9 @@ function Cpu(memo) { // Wang-720C
         const lat_s = S, lat_sc = SC, lat_q = Q,
         add = (c, setz = true) => {
             zbus = abus + bbus + c; CC = 0;
-            if (BD) while (zbus >= 10) { zbus -= 10; CC = 1; }
+            if (BD) {
+                if (zbus > 9) { zbus -= 10; CC = 1; }
+            }
             else if (zbus & 0x10) { CC = 1; zbus &= 0xf; }
             if (setz) ALU = (zbus === 0) ? 1 : 0;
         },
