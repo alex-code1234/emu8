@@ -99,31 +99,30 @@ class Kbd_D3_128 extends SoftKbd {
             case 'В': return this.switchKeyClass(34, 0x4);
             case 'ПВ': return this.switchKeyClass(48, 0x6);
             case 'П': return this.switchKeyClass(62, 0x2);
-            case 'С': return this.jumpKey(0x000);
-            case 'КП': return this.jumpKey(0x001);
-            case 'НШ': return this.jumpKey(0x002);
-            case 'Ш': return this.trgKey(0x8);
-            case 'НМ': return this.jumpKey(0x008);
-            case 'ПШ': return this.jumpKey(0x00a);
-            case 'ИШ': return this.jumpKey(0x00b);
-            case 'ШН': return this.jumpKey(0x009);
-            case 'М': return 0;
-            case 'СЛ': return 0;
-            case '\u25b7': return 0;
-            case 'S': return 0;
-            case 'ОП': return 0;
-            case '\u221aX': return 0x6c;
-            
+            case 'С': return this.jumpKey(0x000);  case 'КП': return this.jumpKey(0x001);
+            case 'НШ': return this.jumpKey(0x002); case 'Ш': return this.trgKey(0x8);
+            case 'НМ': return this.jumpKey(0x008); case 'ПШ': return this.jumpKey(0x00a);
+            case 'ИШ': return this.jumpKey(0x00b); case 'ШН': return this.jumpKey(0x009);
+            case 'М': return 0x48;        case 'СЛ': return 0x5d;
+            case '\u25b7': return 0x47;   case 'S': return 0x5e;
+            case 'ОП': return 0x5a;       case '\u221aX': return 0x6c;
+            case '10\u02e3': return 0x6d; case 'e\u02e3': return 0x6e;
+            case '1/X': return 0x6f;      case 'X\u00b2': return 0x7d;
+            case 'lg X': return 0x6a;     case 'ln X': return 0x6b;
+            case 'СК': return 0x7f;       case 'ЗН': return 0x7b;
+            case 'Е': return 0x7a;        case '\u03c0': return 0x69;
             case '0': case '1': case '2': case '3': case '4':
             case '5': case '6': case '7': case '8': case '9': return 0x70 + (+e.key - +'0');
             case ',': return 0x7c;
-            
-            case '\u2191': return 0x64;
-            
-            case '+': return 0x60;
-            
-            case 'ЗЛ': return this.jumpKey(0x003);
-            default: console.warn(e.key); return null;
+            case '\u25c7': return 0x4b;   case '\u21c5': return 0x66;
+            case '\u2193': return 0x65;   case '\u2191': return 0x64;
+            case '÷': return 0x63;        case '×': return 0x62;
+            case '-': return 0x61;        case '+': return 0x60;
+            case '÷П': return 0x43;       case '×П': return 0x42;
+            case 'П-': return 0x41;       case 'П+': return 0x40;
+            case 'ЗЛ': return this.jumpKey(0x003); case '\u21c5П': return 0x46;
+            case 'ВП': return 0x45;       case 'ЗП': return 0x44;
+            default: return null;
         }
     }
     update(errs) {
@@ -230,20 +229,20 @@ function Cpu(memo) { // 15ВМ128-018
         CURRENT, PREV, JMP = null, cycles = 0;
     const S = [0, 0, 0, 0], PRG = new Array(4096),
     reset = () => {
-        Z0 = Z1 = Z2 = Z3 = Z4 = Z5 = Z6 = Z7 = A1 = A2 = A3 = A4 = YK = 0b0000;
+        Z0 = Z1 = Z2 = Z3 = Z4 = Z5 = Z6 = Z7 = A1 = A2 = A3 = A4 = YK = PP = zbus = 0b0000;
         OP = P2 = YP2 = P4 = P3 = YP1 = OM = W1 = BLP = PPR = PDP = tau = 0b0;
-        M = 0b1111;               // all interrupts enabled
-        TL1 = 1;                  // special key not pressed
-        Bb = 1;                   // no input
-        CIM = 1;                  // no output
-        PP = 0b0000; YPR = 0x00; ByB = 0x00; zbus = 0b0000;
-        A = 0;                    // s_00 0 0000 0000 0000
-        S[0] = 0x18000;           // 1100 0 0000 0000 0000 8192 * 12
-        S[1] = 0x1a000;           // 1101 0 0000 0000 0000 8192 * 13
-        S[2] = 0x1c000;           // 1110 0 0000 0000 0000 8192 * 14
-        S[3] = 0x1e000;           // 1111 0 0000 0000 0000 8192 * 15
         JMP = null; cycles = 0;
-        setPC(0b000000000100);
+        M = 0b1111;             // all interrupts enabled
+        TL1 = 1;                // special key not pressed
+        Bb = 1;                 // no input
+        CIM = 1;                // no output
+        A = 0;                  // s_00 0 0000 0000 0000
+        S[0] = 0x18000;         // 1100 0 0000 0000 0000 8192 * 12
+        S[1] = 0x1a000;         // 1101 0 0000 0000 0000 8192 * 13
+        S[2] = 0x1c000;         // 1110 0 0000 0000 0000 8192 * 14
+        S[3] = 0x1e000;         // 1111 0 0000 0000 0000 8192 * 15
+        setPC(0b000000000100);  // starting address
+        YPR = 0x04; ByB = 0x0f; // remote keyboard check
     },
     decode = adr => {
         if (adr === undefined)
@@ -425,16 +424,16 @@ function Cpu(memo) { // 15ВМ128-018
     },
     rdmem = () => {
         const v = memo.rd(S[A >> 13] | A & 0x1fff);
-        if (w3 !== 6) Z6 = v >> 4 & 0xf;
-        if (w3 !== 7) Z7 = v & 0xf;
-        if (A >= 0x7fb0)
+        if (w3 < 6) {
+            Z6 = v >> 4 & 0xf; Z7 = v & 0xf;
+        }
+        if ((A >= 0x7ff0 && A <= 0x7fff) || (A >= 0x7fb0 && A <= 0x7fbf))
             memo.output(0x00, v << 4 | A & 0xf);                                // display
     },
     wrmem = x => {
         const adr = S[A >> 13] | A & 0x1fff,
               v = memo.rd(adr);
         memo.wr(adr, x ? v & 0xf0 | zbus : v & 0x0f | zbus << 4);
-//if (x && (adr === 0x1ffe1)) { console.log(fmt(PREV), zbus); memo.ram[0x1ffe1] = 3; }
     },
     step = () => {
         let tmp, abus, bbus;
