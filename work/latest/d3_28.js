@@ -99,7 +99,10 @@ class Kbd_D3_128 extends SoftKbd {
             case 'В': return this.switchKeyClass(34, 0x4);
             case 'ПВ': return this.switchKeyClass(48, 0x6);
             case 'П': return this.switchKeyClass(62, 0x2);
-            case 'С': return this.jumpKey(0x000);  case 'КП': return this.jumpKey(0x001);
+            case 'С':
+                this.err_p.classList.remove('sgnon');
+                return this.jumpKey(0x000);
+            case 'КП': return this.jumpKey(0x001);
             case 'НШ': return this.jumpKey(0x002); case 'Ш': return this.trgKey(0x8);
             case 'НМ': return this.jumpKey(0x008); case 'ПШ': return this.jumpKey(0x00a);
             case 'ИШ': return this.jumpKey(0x00b); case 'ШН': return this.jumpKey(0x009);
@@ -192,7 +195,7 @@ class Memo_D3_128 {
     }
     input(p) {
         switch (p) {
-            case 0x00: return (this.con.kbd.length > 0) ? this.con.kbd.shift() : 0x00;
+            case 0x00: return (this.con.kbd.length > 0) ? this.con.kbd.shift() : null;
             default: return 0x00;
         }
     }
@@ -515,10 +518,7 @@ function Cpu(memo) { // 15ВМ128-018
                 case 5: if (P2) CURRENT |= 0x2; break;
                 case 6:
                     if (Bb === 0) {
-                        if (YPR === 0) {
-                            tmp = memo.input(0x00);                             // keyboard
-                            if (tmp !== 0) data = tmp;
-                        }
+                        if (YPR === 0) data = memo.input(0x00);                 // keyboard
                         if (data !== null) {
                             Z4 = data >> 4; Z5 = data & 0xf; Bb = 1;
                             if (YPR !== 0)
@@ -601,8 +601,10 @@ function Cpu(memo) { // 15ВМ128-018
     setJMP = v => JMP = v & 0xfff,
     setTrgs = v => {
         if (v & 0x8) W1 = 1;
-        BLP = (v & 0x4) ? 1 : 0;
-        PPR = (v & 0x2) ? 1 : 0;
+        else {
+            BLP = (v & 0x4) ? 1 : 0;
+            PPR = (v & 0x2) ? 1 : 0;
+        }
     };
     return {
         reset, disassembleInstruction, disasmMC, setRegisters, cpuStatus, getPC, setPC, step,
