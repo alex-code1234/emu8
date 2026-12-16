@@ -138,6 +138,28 @@ class Kbd_D3_128 extends SoftKbd {
     }
 }
 
+function NML() {
+    let pos = 0, prevtcks = 0;
+    const media = [],
+    process = (op, z5, ticks) => {
+        const delta = ticks - prevtcks;
+        prevtcks = ticks;
+if (ticks < 1000) console.log(op, fmt(z5), delta);
+//switch (w8) {
+//case 0: break; // OTK HML
+//case 1: break; // PER H/B
+//case 2: break; // BKL OCB
+//case 3: break; // BKL X/EM
+//case 4: break; // Yp 3P 0|1
+//case 5: break; // OPR R/P
+//case 6: break; // OPR CI
+//case 7: break; // OPR II
+//}
+        return null;
+    };
+    return {process, media, 'position': v => (v === undefined) ? pos : pos = v};
+}
+
 class Emulator_D3_128 extends Emulator {
     constructor(cpu, mem) {
         super(cpu, mem, 0);
@@ -177,12 +199,12 @@ class Emulator_D3_128 extends Emulator {
 }
 
 class Memo_D3_128 {
-    constructor(con) {
+    constructor(con, tape) {
         this.ram = new Uint8Array(0x20000);
         this.rom = new Array(8192);
         this.rom.fill(0);
         this.CPU = this.kbd = null;
-        this.con = con;
+        this.con = con; this.tape = tape;
     }
     rd(a) {
         return this.ram[a];
@@ -570,16 +592,9 @@ function Cpu(memo) { // 15ВМ128-018
                     if (YPR !== 0) memo.output(0x01, OM << 2 | OP << 1 | 1);    // lights
                     if (CIM === 0) CIM = 1;
                     break;
-            }
-            else switch (w8) {
-                case 0: break; // OTK HML
-                case 1: break; // PER H/B
-                case 2: break; // BKL OCB
-                case 3: break; // BKL X/EM
-                case 4: break; // Yp 3P 0|1
-                case 5: break; // OPR R/P
-                case 6: break; // OPR CI
-                case 7: break; // OPR II
+            } else {
+                tmp = memo.tape.process(w8, Z5, cycles);
+                if (tmp !== null) Z5 = Z5 & 0b1110 | tmp & 0x1;
             }
         if (w10 > 1) switch (w10) {
             case 2:  Z0 = 0; break;
@@ -714,8 +729,8 @@ async function main() {
 </span>`;
     scr.appendChild(elem);
     scr_elem.replaceWith(scr);
-    const con = Display_D3_128(elem),
-          mem = new Memo_D3_128(con),
+    const con = Display_D3_128(elem), tape = NML(),
+          mem = new Memo_D3_128(con, tape),
           cpu = new GenCpu(mem, 0),
           emu = new Emulator_D3_128(cpu, mem),
           mon = new Monitor_D3_128(emu),

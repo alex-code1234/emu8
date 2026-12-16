@@ -113,6 +113,7 @@ class Emulator_W720 extends Emulator {
     constructor(cpu, mem) {
         super(cpu, mem, 0);
         this.D_WDT = 3;
+        this.D_AMS = 0x7ff;
         this.D_DCW = 200;
         this.D_DRW = 300;
     }
@@ -130,8 +131,8 @@ class Emulator_W720 extends Emulator {
 
 class Memo_W720 {
     constructor(con, tape) {
-        this.ram = new Uint8Array(0x10000);
-        this.rom = new Array(8192);
+        this.ram = new Uint8Array(2048);
+        this.rom = new Array(4096);
         this.rom.fill(0);
         this.CPU = null;
         this.con = con; this.tape = tape;
@@ -139,11 +140,12 @@ class Memo_W720 {
         this.DEV = null;
     }
     rd(a) {
+        a &= 0x7ff;
         const res = this.ram[a]; this.ram[a] = 0; // destructive read
         return res;
     }
     wr(a, v) {
-        this.ram[a] = v;
+        this.ram[a & 0x7ff] = v;
     }
     rdROM(a) {
         return this.rom[a];
@@ -173,7 +175,7 @@ class Memo_W720 {
         for (let i = 0; i < len; i++) {
             if (i > 0 && (i % 8) === 0) {
                 this.rom[addr] = pi(str.substring(8));
-                this.rom[addr + 4096] = pi(str.substring(0, 8));
+                this.rom[addr + 2048] = pi(str.substring(0, 8));
                 addr++; str = '';
             }
             str = fmt(dat[i]) + str;
@@ -200,7 +202,7 @@ function Cpu(memo) { // Wang-720C
         JL = (code >>= 1) & 0x7; JH = (code >>= 3) & 0x7; JAD = (code >>= 3) & 0x1ff;
         ST = (code >>= 9) & 0xf; KK = (code >>= 4) & 0xf; MOP = (code >>= 4) & 0xf;
         BD = (code >>= 4) & 0x1; BC = (code >>= 1) & 0x3; AC = (code >>= 2) & 0x1;
-        code = memo.rdROM(CURRENT + 4096);
+        code = memo.rdROM(CURRENT + 2048);
         AOP = code & 0x7; ZO = (code >>= 3) & 0x7; BI = (code >>= 3) & 0x7; AI = (code >> 3) & 0x7;
     },
     disasmMC = () => {
@@ -307,7 +309,7 @@ function Cpu(memo) { // Wang-720C
         return buf;
     },
     disassembleInstruction = a => [
-        a + 1 & 0x7ff, fmt(memo.rdROM(a + 4096), 8) + fmt(memo.rdROM(a), 8)
+        a + 1 & 0x7ff, fmt(memo.rdROM(a + 2048), 8) + fmt(memo.rdROM(a), 8)
     ],
     setRegisters = r => {
         let s = '';
