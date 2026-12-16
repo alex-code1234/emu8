@@ -91,7 +91,7 @@ class Kbd_D3_128 extends SoftKbd {
     }
     translateKey(e, soft) {
         switch (e.key) {
-            case '80': case '40': case '20': case '10': return this.toggleKeyClass(e.key);
+            case '80.': case '40.': case '20.': case '10.': return this.toggleKeyClass(e.key);
             case '00': case '01': case '02': case '03': case '04': case '05': case '06':
             case '07': case '08': case '09': case '10': case '11': case '12': case '13':
             case '14': case '15': return this.high4 << 4 | +e.key;
@@ -100,7 +100,8 @@ class Kbd_D3_128 extends SoftKbd {
             case 'ПВ': return this.switchKeyClass(48, 0x6);
             case 'П': return this.switchKeyClass(62, 0x2);
             case 'С':
-                this.err_p.classList.remove('sgnon');
+                this.err_m.classList.remove('sgnon'); this.err_p.classList.remove('sgnon');
+                this.cpu.clearLights();
                 return this.jumpKey(0x000);
             case 'КП': return this.jumpKey(0x001);
             case 'НШ': return this.jumpKey(0x002); case 'Ш': return this.trgKey(0x8);
@@ -133,8 +134,8 @@ class Kbd_D3_128 extends SoftKbd {
         else this.err_m.classList.remove('sgnon');
         if (errs & 0x02) this.err_p.classList.add('sgnon');
         else this.err_p.classList.remove('sgnon');
-        if ((errs & 0x01) === 0) this.sig_u.classList.add('sgnon');
-        else this.sig_u.classList.remove('sgnon');
+        if (errs & 0x01) this.sig_u.classList.remove('sgnon');
+        else this.sig_u.classList.add('sgnon');
     }
 }
 
@@ -250,7 +251,7 @@ function Cpu(memo) { // 15ВМ128-018
     let Z0, Z1, Z2, Z3, Z4, Z5, Z6, Z7, A1, A2, A3, A4, M, YK,
         PX1, PX2, PAD, w10, w9, w8, w7, w11, w4, w3, w2, w1,
         OP, P2, Bb, YP2, P4, P3, YP1, OM, W1, BLP, PPR, PDP, TL1, CIM, tau,
-        PP, A, YPR, ByB, zbus,
+        PP, A, YPR, ByB, zbus, oldflgs,
         CURRENT, PREV, JMP = null, cycles = 0;
     const S = [0, 0, 0, 0], PRG = new Array(4096),
     reset = () => {
@@ -268,6 +269,7 @@ function Cpu(memo) { // 15ВМ128-018
         S[3] = 0x1e000;         // 1111 0 0000 0000 0000 8192 * 15
         setPC(0b000000000100);  // starting address
         YPR = 0x04; ByB = 0x0f; // remote keyboard check
+        oldflgs = 1;            // lights state
     },
     decode = adr => {
         if (adr === undefined)
@@ -408,16 +410,8 @@ function Cpu(memo) { // 15ВМ128-018
                 case 'a1': A1 = n & 0xf; break;   case 'a2': A2 = n & 0xf; break;
                 case 'a3': A3 = n & 0xf; break;   case 'a4': A4 = n & 0xf; break;
                 case 'м':  M = n & 0xf; break;    case 'ук': YK = n & 0xf; break;
-                case 'ом':
-                    OM = n & 0x1; memo.output(0x01, OM << 2 | OP << 1 | Bb);    // lights
-                    break;
-                case 'оп':
-                    OP = n & 0x1; memo.output(0x01, OM << 2 | OP << 1 | Bb);    // lights
-                    break;
-                case 'вв':
-                    Bb = n & 0x1;
-                    if (YPR !== 0) memo.output(0x01, OM << 2 | OP << 1 | Bb);   // lights
-                    break;
+                case 'ом': OM = n & 0x1; break;   case 'оп': OP = n & 0x1; break;
+                case 'вв': Bb = n & 0x1; break;
                 case 'p2': P2 = n & 0x1; break;   case 'уп2': YP2 = n & 0x1; break;
                 case 'e': zbus = n & 0xf; break;  case 'p4': P4 = n & 0x1; break;
                 case 'p3': P3 = n & 0x1; break;   case 'уп1': YP1 = n & 0x1; break;
@@ -531,20 +525,13 @@ function Cpu(memo) { // 15ВМ128-018
             else switch (PX2) {
                 case 2: if (Z0 & 0x2) CURRENT |= 0x2; break;
                 case 3: if (Z0 & 0x8) CURRENT |= 0x2; break;
-                case 4:
-                    if (OP) {
-                        CURRENT |= 0x2;
-                        OP = 0; memo.output(0x01, OM << 2 | Bb);                // lights
-                    }
-                    break;
+                case 4: if (OP) CURRENT |= 0x2; break;
                 case 5: if (P2) CURRENT |= 0x2; break;
                 case 6:
                     if (Bb === 0) {
                         if (YPR === 0) data = memo.input(0x00);                 // keyboard
                         if (data !== null) {
                             Z4 = data >> 4; Z5 = data & 0xf; Bb = 1;
-                            if (YPR !== 0)
-                                memo.output(0x01, OM << 2 | OP << 1 | 1);       // lights
                         }
                     }
                     if (Bb) CURRENT |= 0x2;
@@ -576,38 +563,31 @@ function Cpu(memo) { // 15ВМ128-018
         if (w8 === 15) YK = zbus;
         else if (w8 < 8)
             if (w10 === 0) switch (w8) {
-                case 1:
-                    Bb = 0;
-                    if (YPR !== 0) memo.output(0x01, OM << 2 | OP << 1);        // lights
-                    break;
+                case 1: Bb = 0; break;
                 case 2: Z5 = Z5 & 0b1110 | TL1; break;
                 case 3: YPR = Z6 << 4 | zbus; break;
                 case 4: ByB = Z6 << 4 | zbus; if (YPR !== 0) CIM = 0; break;
-                case 5:
-                    OM = zbus & 0x1; memo.output(0x01, OM << 2 | OP << 1 | Bb); // lights
-                    break;
+                case 5: OM = zbus & 0x1; break;
                 case 6: W1 = 0; break;
-                case 7:
-                    Bb = 1;
-                    if (YPR !== 0) memo.output(0x01, OM << 2 | OP << 1 | 1);    // lights
-                    if (CIM === 0) CIM = 1;
-                    break;
+                case 7: Bb = 1; if (CIM === 0) CIM = 1; break;
             } else {
-                tmp = memo.tape.process(w8, Z5, cycles);
+                tmp = memo.tape.process(w8, Z5, cycles);                        // tape
                 if (tmp !== null) Z5 = Z5 & 0b1110 | tmp & 0x1;
             }
         if (w10 > 1) switch (w10) {
             case 2:  Z0 = 0; break;
             case 4:  Z0 = Z0 & 0b1110 | ((zbus === 0) ? 0x0 : 0x1); break;
             case 5:  Z0 = Z0 & 0b1101 | ((zbus === 0) ? 0x1 : 0x0) << 1; break;
-            case 6:
-                OP = 1; memo.output(0x01, OM << 2 | 0x2 | Bb);                  // lights
-                break;
+            case 6:  OP = 1; break;
             case 7:  P4 = P2; break;
             case 8:  Z0 |= 0b0001; break; case 9:  Z0 |= 0b0010; break;
             case 10: Z0 |= 0b0100; break; case 11: Z0 |= 0b1000; break;
             case 12: Z0 &= 0b1110; break; case 13: Z0 &= 0b1101; break;
             case 14: Z0 &= 0b1011; break; case 15: Z0 &= 0b0111; break;
+        }
+        tmp = OM << 2 | OP << 1 | (YPR ? Bb : 1);                               // lights
+        if (tmp !== oldflgs) {
+            memo.output(0x01, tmp); oldflgs = tmp;
         }
         decode(); cycles++;
         if ((cycles & 0x3f) === 0) tau ^= 1;
@@ -623,7 +603,7 @@ function Cpu(memo) { // 15ВМ128-018
     };
     return {
         reset, disassembleInstruction, disasmMC, setRegisters, cpuStatus, getPC, setPC, step,
-        setJMP, setTrgs, decode, 'ticks': () => cycles
+        setJMP, setTrgs, decode, 'ticks': () => cycles, 'clearLights': () => OM = OP = 0
     };
 }
 
@@ -668,8 +648,8 @@ async function main() {
         `, `
 <div class='section sec_d3 sec_d3_left'>
     <div class='sp2'></div>
-    <div class='key key_d3'>80</div><div class='key key_d3'>40</div>
-    <div class='key key_d3'>20</div><div class='key key_d3'>10</div>
+    <div class='key key_d3'>80.</div><div class='key key_d3'>40.</div>
+    <div class='key key_d3'>20.</div><div class='key key_d3'>10.</div>
     <div class='sp24'></div>
     <div class='sp2'></div>
     <div class='key key_d3'>00</div><div class='key key_d3'>01</div><div class='key key_d3'>02</div>
