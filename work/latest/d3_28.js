@@ -5,25 +5,27 @@
 
 function Display_D3_128(scr) { //-.0.0.0.0.0.0.0.0.0.0.0.0.-.0.0
     const Y = new Array(31), X = new Array(31), chars = '0123456789      ',
-          vls = new Array(16), vlsx = new Array(3), vlsy = new Array(3),
+          vls = new Array(16), vlsx = new Array(4), vlsy = new Array(4),
           kbd = [],
-    updd = (disp, pos, oldpos) => {
+    updd = (disp, pos, buff) => {
         let res = 0;
-        if (oldpos < 0xf) res += updp(disp, (oldpos << 1) + 1, ' ');
-        if (pos < 0xf) res += updp(disp, (pos << 1) + 1, '.');
+        if (buff[3] < 0xf) res += updp(disp, (buff[3] << 1) + 1, ' ');
+        if (pos < 0xf) {
+            res += updp(disp, (pos << 1) + 1, '.'); buff[3] = pos;
+        }
+        else buff[3] = 0xf;
         return res;
     },
     updateExp = (disp, idx, num, buff) => {
-        const oldpos = buff[2];
         buff[idx - 13] = num;
         if (buff[0] === undefined || buff[1] === undefined || buff[2] === undefined) return 0;
         if (buff[0] === 0xf || buff[1] === 0xf || buff[2] === 0xf ||
                 (buff[0] === 0 && buff[1] === 0)) // x x f || f x x || x f x || 0 0 x
             return updp(disp, 26, ' ') + updp(disp, 28, ' ') + updp(disp, 30, ' ') +
-                    updd(disp, buff[2], oldpos);
+                    updd(disp, buff[2], buff);
         return updp(disp, 26, (buff[0] === 1) ? '-' : ' ') +
                 updp(disp, 28, chars.charAt(buff[1])) + updp(disp, 30, chars.charAt(buff[2])) +
-                updd(disp, 0, oldpos);
+                updd(disp, 0, buff);
     },
     updp = (disp, idx, val) => {
         if (disp[idx] === val) return 0;
@@ -46,6 +48,7 @@ function Display_D3_128(scr) { //-.0.0.0.0.0.0.0.0.0.0.0.0.-.0.0
     },
     clear = () => {
         Y.fill(' '); X.fill(' ');
+        vlsx[3] = vlsy[3] = 0xf;
         scr.value = Y.join('') + '\n' + X.join('');
     };
     scr.readonly = true; scr.rows = '2'; scr.cols = '31';
@@ -145,7 +148,7 @@ function NML() {
     process = (op, z5, ticks) => {
         const delta = ticks - prevtcks;
         prevtcks = ticks;
-if (ticks < 1000) console.log(op, fmt(z5), delta);
+//if (ticks < 1000) console.log(op, fmt(z5), delta);
 //switch (w8) {
 //case 0: break; // OTK HML
 //case 1: break; // PER H/B
@@ -250,13 +253,13 @@ class Memo_D3_128 {
 function Cpu(memo) { // 15ВМ128-018
     let Z0, Z1, Z2, Z3, Z4, Z5, Z6, Z7, A1, A2, A3, A4, M, YK,
         PX1, PX2, PAD, w10, w9, w8, w7, w11, w4, w3, w2, w1,
-        OP, P2, Bb, YP2, P4, P3, YP1, OM, W1, BLP, PPR, PDP, TL1, CIM, tau,
+        OP, P2, Bb, YP2, P4, P3, YP1, OM, SH, BLP, PPR, PDP, TL1, CIM, tau,
         PP, A, YPR, ByB, zbus, oldflgs,
         CURRENT, PREV, JMP = null, cycles = 0;
     const S = [0, 0, 0, 0], PRG = new Array(4096),
     reset = () => {
         Z0 = Z1 = Z2 = Z3 = Z4 = Z5 = Z6 = Z7 = A1 = A2 = A3 = A4 = YK = PP = zbus = 0b0000;
-        OP = P2 = YP2 = P4 = P3 = YP1 = OM = W1 = BLP = PPR = PDP = tau = 0b0;
+        OP = P2 = YP2 = P4 = P3 = YP1 = OM = SH = BLP = PPR = PDP = tau = 0b0;
         JMP = null; cycles = 0;
         M = 0b1111;             // all interrupts enabled
         TL1 = 1;                // special key not pressed
@@ -415,7 +418,7 @@ function Cpu(memo) { // 15ВМ128-018
                 case 'p2': P2 = n & 0x1; break;   case 'уп2': YP2 = n & 0x1; break;
                 case 'e': zbus = n & 0xf; break;  case 'p4': P4 = n & 0x1; break;
                 case 'p3': P3 = n & 0x1; break;   case 'уп1': YP1 = n & 0x1; break;
-                case 'ш1': W1 = n & 0x1; break;
+                case 'ш1': SH = n & 0x1; break;
                 case 'влр': BLP = n & 0x1; break; case 'ппр': PPR = n & 0x1; break;
                 case 'пдп': PDP = n & 0x1; break; case 'ск1': TL1 = n & 0x1; break;
                 case 'пр': PP = n & 0xf; break;   case 'pc': setPC(n & 0xfff); break;
@@ -430,7 +433,7 @@ function Cpu(memo) { // 15ВМ128-018
             `.P;:${fmt(P2,1)} ${fmt(P3,1)} ${fmt(P4,1)}|` +
             `.УК;:${fmt(YK,1)} .М;:${fmt(M,1)} .Σ;:${fmt(zbus,1)} .Адр;:${fmt(A,4)} ` +
             `.ОМ;:${fmt(OM,1)} .ОП;:${fmt(OP,1)}|` +
-            `.Ш1;:${fmt(W1,1)} .ВЛР;:${fmt(BLP,1)} .ППР;:${fmt(PPR,1)} .СК1;:${fmt(TL1,1)} ` +
+            `.Ш1;:${fmt(SH,1)} .ВЛР;:${fmt(BLP,1)} .ППР;:${fmt(PPR,1)} .СК1;:${fmt(TL1,1)} ` +
             `.ПДП;:${fmt(PDP,1)}|` +
             `.Вв;:${fmt(Bb,1)} .СИМ;:${fmt(CIM,1)} ` +
             `.УПР;:${fmt(YPR,2)} .ВыВ;:${fmt(ByB,2)}|` +
@@ -481,7 +484,7 @@ function Cpu(memo) { // 15ВМ128-018
                     case 0: tmp = OM; break;  case 1: tmp = PDP; break;
                     case 2: tmp = tau; break; case 3: tmp = 1; break;
                 }
-                bbus = W1 << 3 | BLP << 2 | PPR << 1 | tmp;
+                bbus = SH << 3 | BLP << 2 | PPR << 1 | tmp;
                 break;
             case 3:  bbus = M; break;
             case 4:  bbus = A1; break; case 5:  bbus = A2; break;
@@ -556,19 +559,19 @@ function Cpu(memo) { // 15ВМ128-018
         switch (w3) {
             case 0: Z0 = zbus; break; case 1: Z1 = zbus; break;
             case 2: Z2 = zbus; break; case 3: Z3 = zbus; break;
-            case 4: if (Bb && data === null) Z4 = zbus; break;
-            case 5: if (Bb && data === null) Z5 = zbus; break;
+            case 4: if (data === null) Z4 = zbus; break;
+            case 5: if (data === null) Z5 = zbus; break;
             case 6: Z6 = zbus; break; case 7: Z7 = zbus; break;
         }
         if (w8 === 15) YK = zbus;
         else if (w8 < 8)
-            if (w10 === 0) switch (w8) {
+            if (w10 !== 1) switch (w8) {
                 case 1: Bb = 0; break;
                 case 2: Z5 = Z5 & 0b1110 | TL1; break;
                 case 3: YPR = Z6 << 4 | zbus; break;
                 case 4: ByB = Z6 << 4 | zbus; if (YPR !== 0) CIM = 0; break;
                 case 5: OM = zbus & 0x1; break;
-                case 6: W1 = 0; break;
+                case 6: SH = 0; break;
                 case 7: Bb = 1; if (CIM === 0) CIM = 1; break;
             } else {
                 tmp = memo.tape.process(w8, Z5, cycles);                        // tape
@@ -595,7 +598,7 @@ function Cpu(memo) { // 15ВМ128-018
     },
     setJMP = v => JMP = v & 0xfff,
     setTrgs = v => {
-        if (v & 0x8) W1 = 1;
+        if (v & 0x8) SH = 1;
         else {
             BLP = (v & 0x4) ? 1 : 0;
             PPR = (v & 0x2) ? 1 : 0;
