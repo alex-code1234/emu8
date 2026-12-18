@@ -67,7 +67,7 @@ class Kbd_D3_128 extends SoftKbd {
         this.sig_u = document.getElementById('d3_U');
     }
     switchKeyClass(num, val) {
-        if (this.keys[num].classList.contains('ivkey')) return;
+        if (this.keys[num].classList.contains('ivkey')) return null;
         this.keys[num].classList.add('ivkey');
         for (let i = 20; i < 63; i += 14) if (i !== num) this.keys[i].classList.remove('ivkey');
         return this.trgKey(val);
@@ -255,7 +255,8 @@ function Cpu(memo) { // 15ВМ128-018
         PX1, PX2, PAD, w10, w9, w8, w7, w11, w4, w3, w2, w1,
         OP, P2, Bb, YP2, P4, P3, YP1, OM, SH, BLP, PPR, PDP, TL1, CIM, tau,
         PP, A, YPR, ByB, zbus, oldflgs,
-        CURRENT, PREV, JMP = null, cycles = 0;
+        CURRENT, PREV, JMP = null, cycles = 0,
+        asm_mode = false;       // assembly or microcode mode
     const S = [0, 0, 0, 0], PRG = new Array(4096),
     reset = () => {
         Z0 = Z1 = Z2 = Z3 = Z4 = Z5 = Z6 = Z7 = A1 = A2 = A3 = A4 = YK = PP = zbus = 0b0000;
@@ -439,7 +440,7 @@ function Cpu(memo) { // 15ВМ128-018
             `.УПР;:${fmt(YPR,2)} .ВыВ;:${fmt(ByB,2)}|` +
             `.S0;:${fmt(S[0],5)} .S1;:${fmt(S[1],5)} .S2;:${fmt(S[2],5)} .S3;:${fmt(S[3],5)}|` +
             `.ПР;:${fmt(PP,2)} .УП2;:${fmt(YP2,1)} .УП1;:${fmt(YP1,1)} .Пред;:${fmt(PREV,3)}|`,
-    getPC = () => CURRENT,
+    getPC = () => asm_mode ? memo.rd(0x1ff1e) << 8 | memo.rd(0x1ff1f) : CURRENT,
     setPC = v => {
         CURRENT = PREV = v & 0xfff;
         decode();
@@ -603,10 +604,12 @@ function Cpu(memo) { // 15ВМ128-018
             BLP = (v & 0x4) ? 1 : 0;
             PPR = (v & 0x2) ? 1 : 0;
         }
-    };
+    },
+    setAsmMode = v => asm_mode = v;
     return {
         reset, disassembleInstruction, disasmMC, setRegisters, cpuStatus, getPC, setPC, step,
-        setJMP, setTrgs, decode, 'ticks': () => cycles, 'clearLights': () => OM = OP = 0
+        setJMP, setTrgs, setAsmMode, decode,
+        'ticks': () => cycles, 'clearLights': () => OM = OP = 0
     };
 }
 
@@ -626,6 +629,17 @@ class Monitor_D3_128 extends Monitor {
                 this.maddr = this.addr; this.addr = tmp;
                 break;
             case 'reset': this.emu.memo.CPU.cpu.reset(); break;
+            case 'asm':
+                if (this.emu.CPU.RUN) { console.error('already running'); break; }
+                if (parms.length < 2) { console.error('missing addr (dec)'); break; }
+                this.emu.CPU.STOP = pi(parms[1], false) & 0x7fff | 0x8000;
+                this.emu.memo.CPU.cpu.setAsmMode(true);
+                console.warn('ready to start program');
+                await this.emu.CPU.run();
+                this.emu.memo.CPU.cpu.setAsmMode(false);
+                this.emu.memo.CPU.cpu.setTrgs(0x8);
+                this.emu.CPU.run();
+                break;
             default: await super.handler(parms, cmd); break;
         } } catch (e) { console.error(e.stack); }
     }
