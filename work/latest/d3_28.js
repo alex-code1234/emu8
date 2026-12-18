@@ -172,6 +172,27 @@ class Emulator_D3_128 extends Emulator {
         this.D_DCW = 200;
         this.D_DRW = 310;
     }
+    loadHex(text, start, mem) {
+        const lines = text.split(/[\r\n]+/);
+        let length = 0;
+        for (let i = 0, n = lines.length; i < n; i++) {
+            let line = lines[i].trim(), idx; // skip comment ;...
+            if ((idx = line.indexOf(';')) >= 0) line = line.substr(0, idx).trim();
+            if (line.length === 0) continue;
+            idx = line.indexOf(':');         // skip line number ...:
+            if (idx >= 0) line = line.substr(idx + 1).trim();
+            if (line.length === 0) continue;
+            const code = [], vls = line.split(' '), count = vls.length;
+            if (count === 0) continue;       // skip empty line
+            for (let j = 0; j < count; j++) {
+                const vl = vls[j].trim().padStart(4, '0');
+                code.push(pi(vl.substr(0, 2), false) << 4 | pi(vl.substr(2), false));
+            }
+            length += this.loadBin(code, start, mem);
+            start += count;
+        }
+        return length;
+    }
     disassemble1(a) {
         const res = super.disassemble1(a);
         res[1] = res[1].substring(0, 4) + res[1].substring(10);
@@ -605,10 +626,10 @@ function Cpu(memo) { // 15ВМ128-018
             PPR = (v & 0x2) ? 1 : 0;
         }
     },
-    setAsmMode = v => asm_mode = v;
+    asmMode = v => (v === undefined) ? asm_mode : asm_mode = v;
     return {
         reset, disassembleInstruction, disasmMC, setRegisters, cpuStatus, getPC, setPC, step,
-        setJMP, setTrgs, setAsmMode, decode,
+        setJMP, setTrgs, asmMode, decode,
         'ticks': () => cycles, 'clearLights': () => OM = OP = 0
     };
 }
@@ -633,10 +654,10 @@ class Monitor_D3_128 extends Monitor {
                 if (this.emu.CPU.RUN) { console.error('already running'); break; }
                 if (parms.length < 2) { console.error('missing addr (dec)'); break; }
                 this.emu.CPU.STOP = pi(parms[1], false) & 0x7fff | 0x8000;
-                this.emu.memo.CPU.cpu.setAsmMode(true);
+                this.emu.memo.CPU.cpu.asmMode(true);
                 console.warn('ready to start program');
                 await this.emu.CPU.run();
-                this.emu.memo.CPU.cpu.setAsmMode(false);
+                this.emu.memo.CPU.cpu.asmMode(false);
                 this.emu.memo.CPU.cpu.setTrgs(0x8);
                 this.emu.CPU.run();
                 break;
