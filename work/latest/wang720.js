@@ -412,7 +412,7 @@ function Cpu(memo) { // Wang-720C
                 break;
             case 0x7:
                 add(0, false);
-                SC = zbus & 0x1; zbus = (zbus >> 1) | (lat_sc << 3);
+                CC = SC = zbus & 0x1; zbus = (zbus >> 1) | (lat_sc << 3);
                 ALU = (zbus === 0) ? 1 : 0;
                 break;
         }

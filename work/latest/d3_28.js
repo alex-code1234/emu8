@@ -528,7 +528,7 @@ function Cpu(memo) { // 15ВМ128-018
             case 4: add(1); P3 = P2; break;
             case 5: add(0); zbus = abus & bbus; break;
             case 6: add(0); zbus = abus ^ bbus; break;
-            case 7: add(0); tmp = P3; P3 = zbus & 0x1; zbus = zbus >> 1 | tmp << 3; break;
+            case 7: add(0); tmp = P3; P2 = P3 = zbus & 0x1; zbus = zbus >> 1 | tmp << 3; break;
         }
         if (w8 > 7) switch (w8) {
             case 8:  A = 0x7f00 | w9 << 4 | Z3; rdmem(); break;
@@ -550,7 +550,7 @@ function Cpu(memo) { // 15ВМ128-018
             else switch (PX2) {
                 case 2: if (Z0 & 0x2) CURRENT |= 0x2; break;
                 case 3: if (Z0 & 0x8) CURRENT |= 0x2; break;
-                case 4: if (OP) CURRENT |= 0x2; break;
+                case 4: if (OP) { CURRENT |= 0x2; OP = 0; } break;
                 case 5: if (P2) CURRENT |= 0x2; break;
                 case 6:
                     if (Bb === 0) {
