@@ -3,57 +3,95 @@
 // https://d3-28.ru/
 // https://phantom.sannata.org/viewtopic.php?f=&t=29568
 
-function Display_D3_128(scr) { //-.0.0.0.0.0.0.0.0.0.0.0.0.-.0.0
+function Indicator_D3_128(scr) {              //-.0.0.0.0.0.0.0.0.0.0.0.0.-.0.0
+    let memo = null, oldflgs = null, empty = true, counter = null, dx, dy;
     const Y = new Array(31), X = new Array(31), chars = '0123456789      ',
-          vls = new Array(16), vlsx = new Array(4), vlsy = new Array(4),
+          vls = new Array(16), dots = [0xf, 0xf],
+          err_m = document.getElementById('d3_ERR_M'),
+          err_p = document.getElementById('d3_ERR_P'),
+          sig_u = document.getElementById('d3_U'),
           kbd = [],
-    updd = (disp, pos, buff) => {
-        let res = 0;
-        if (buff[3] < 0xf) res += updp(disp, (buff[3] << 1) + 1, ' ');
-        if (pos < 0xf) {
-            res += updp(disp, (pos << 1) + 1, '.'); buff[3] = pos;
-        }
-        else buff[3] = 0xf;
-        return res;
-    },
-    updateExp = (disp, idx, num, buff) => {
-        buff[idx - 13] = num;
-        if (buff[0] === undefined || buff[1] === undefined || buff[2] === undefined) return 0;
-        if (buff[0] === 0xf || buff[1] === 0xf || buff[2] === 0xf ||
-                (buff[0] === 0 && buff[1] === 0)) // x x f || f x x || x f x || 0 0 x
-            return updp(disp, 26, ' ') + updp(disp, 28, ' ') + updp(disp, 30, ' ') +
-                    updd(disp, buff[2], buff);
-        return updp(disp, 26, (buff[0] === 1) ? '-' : ' ') +
-                updp(disp, 28, chars.charAt(buff[1])) + updp(disp, 30, chars.charAt(buff[2])) +
-                updd(disp, 0, buff);
-    },
     updp = (disp, idx, val) => {
         if (disp[idx] === val) return 0;
         disp[idx] = val; return 1;
     },
-    update = (disp, idx, num, buff) => {
-        if (idx > 12) return updateExp(disp, idx, num, buff);
-        return updp(disp, idx <<= 1, (idx === 0) ? (num === 1) ? '-' : ' ' : chars.charAt(num));
+    upds = (disp, idx, val) => updp(disp, idx, (val === 1) ? '-' : ' '),
+    updn = (disp, idx, val) => updp(disp, idx, chars.charAt(val)),
+    upd1 = (disp, idx, val) => updp(disp, idx,
+            (disp[26] === '-' || (val && val < 0xa)) ? chars.charAt(val) : ' '),
+    upd2 = (disp, idx, val) => updp(disp, idx,
+            (disp[28] !== ' ') ? chars.charAt(val) : ' '),
+    updd = (disp, val, didx) => {
+        let res = 0, pos = dots[didx];
+        if (pos < 0xf) res += updp(disp, (pos << 1) + 1, ' ');
+        if (disp[30] === ' ') {
+            pos = val;
+            res += updp(disp, 26, ' ') + updp(disp, 28, ' ');
+        }
+        else pos = 0;
+        if (pos < 0xf) res += updp(disp, (pos << 1) + 1, '.');
+        dots[didx] = pos;
+        return res;
     },
-    display = v => {
-        const idx = v & 0xf, num = v >> 4, sval = vls[idx];
-        if (sval === num) return;
-        vls[idx] = num;
-        let force = sval === undefined, res = 0,
-            dnum = num & 0xf;
-        if (force || (sval & 0xf) !== dnum) res += update(X, idx, dnum, vlsx);
-        dnum = num >> 4;
-        if (force || (sval >> 4) !== dnum) res += update(Y, idx, dnum, vlsy);
-        if (res) scr.value = Y.join('') + '\n' + X.join('');
+    display = flgs => {
+        let adr = memo.S[3] | ((flgs & 0x03) ? 0x1fb0 : 0x1ff0), res = 0,
+            v = memo.ram[adr++], ic, vx, vy;
+        if (vls[0] !== v) { vls[0] = v; res += upds(X, 0, v & 0xf) + upds(Y, 0, v >> 4); }
+        for (let i = 1; i < 13; i++) {
+            v = memo.ram[adr++];
+            if (vls[i] === v) continue;
+            vls[i] = v; res += updn(X, ic = i << 1, v & 0xf) + updn(Y, ic, v >> 4);
+        }
+        let exp_upd = false;
+        for (let i = 13; i < 16; i++) {
+            v = memo.ram[adr++];
+            if (vls[i] !== v) { vls[i] = v; exp_upd = true; }
+        }
+        if (exp_upd) {
+            v = vls[13]; res += upds(X, ic = 13 << 1, v & 0xf) + upds(Y, ic, v >> 4);
+            v = vls[14]; res += upd1(X, ic = 14 << 1, v & 0xf) + upd1(Y, ic, v >> 4);
+            v = vls[15]; vx = v & 0xf, vy = v >> 4;
+            res += upd2(X, ic = 15 << 1, vx) + upd2(Y, ic, vy) + updd(X, vx, 0) + updd(Y, vy, 1);
+        }
+        return res;
+    },
+    lights = flgs => {
+        if (flgs & 0x40) err_m.classList.add('sgnon');
+        else err_m.classList.remove('sgnon');
+        if (flgs & 0x20) err_p.classList.add('sgnon');
+        else err_p.classList.remove('sgnon');
+        if ((flgs & 0x18) === 0x10) sig_u.classList.add('sgnon');
+        else sig_u.classList.remove('sgnon');
+    },
+    update = () => {
+        const flgs = memo.CPU.cpu.getState(); // indic | OM | OP | YPR | Bb | PrP | BLP | PPR
+        if ((flgs & 0x78) !== (oldflgs & 0x78)) {    // OM | OP | YPR | Bb
+            lights(flgs); oldflgs = flgs;
+        }
+        if (flgs & 0x18 || (flgs & 0x84) === 0x04) { // indic | YPR | Bb | PrP
+            if (!empty) { clear(); empty = true; }
+            return;
+        }
+        if (empty) empty = false;
+        let res = display(flgs), empt_dx = false;    // BLP | PPR
+        if (res) { dx = X.join(''); dy = Y.join(''); }
+        if (flgs & 0x60) {                           // OM | OP
+            if (counter === null) counter = 0;
+            if (counter < 2) empt_dx = true;
+            if (counter === 0 || counter === 2) res++;
+            counter++; if (counter > 3) counter = 0;
+        }
+        else if (counter !== null) { counter = null; res++; }
+        if (res) scr.value = dy + '\n' + (empt_dx ? ' ' : dx);
     },
     clear = () => {
-        Y.fill(' '); X.fill(' ');
-        vlsx[3] = vlsy[3] = 0xf;
+        Y.fill(' '); X.fill(' '); vls.fill(0xff);
         scr.value = Y.join('') + '\n' + X.join('');
     };
     scr.readonly = true; scr.rows = '2'; scr.cols = '31';
     clear();
-    return {kbd, display, clear};
+    setInterval(update, 100);
+    return {kbd, update, clear, 'setMemo': m => memo = m};
 }
 
 class Kbd_D3_128 extends SoftKbd {
@@ -62,9 +100,6 @@ class Kbd_D3_128 extends SoftKbd {
         this.cpu = cpu;
         this.keys = kbd_elem.getElementsByClassName('key');
         this.high4 = 0;
-        this.err_m = document.getElementById('d3_ERR_M');
-        this.err_p = document.getElementById('d3_ERR_P');
-        this.sig_u = document.getElementById('d3_U');
     }
     switchKeyClass(num, val) {
         if (this.keys[num].classList.contains('ivkey')) return null;
@@ -102,10 +137,7 @@ class Kbd_D3_128 extends SoftKbd {
             case 'В': return this.switchKeyClass(34, 0x4);
             case 'ПВ': return this.switchKeyClass(48, 0x6);
             case 'П': return this.switchKeyClass(62, 0x2);
-            case 'С':
-                this.err_m.classList.remove('sgnon'); this.err_p.classList.remove('sgnon');
-                this.cpu.clearLights();
-                return this.jumpKey(0x000);
+            case 'С': this.cpu.clearLights(); return this.jumpKey(0x000);
             case 'КП': return this.jumpKey(0x001);
             case 'НШ': return this.jumpKey(0x002); case 'Ш': return this.trgKey(0x8);
             case 'НМ': return this.jumpKey(0x008); case 'ПШ': return this.jumpKey(0x00a);
@@ -131,14 +163,6 @@ class Kbd_D3_128 extends SoftKbd {
             case 'ВП': return 0x45;       case 'ЗП': return 0x44;
             default: return null;
         }
-    }
-    update(errs) {
-        if (errs & 0x04) this.err_m.classList.add('sgnon');
-        else this.err_m.classList.remove('sgnon');
-        if (errs & 0x02) this.err_p.classList.add('sgnon');
-        else this.err_p.classList.remove('sgnon');
-        if (errs & 0x01) this.sig_u.classList.remove('sgnon');
-        else this.sig_u.classList.add('sgnon');
     }
 }
 
@@ -226,6 +250,7 @@ class Emulator_D3_128 extends Emulator {
 class Memo_D3_128 {
     constructor(con, tape) {
         this.ram = new Uint8Array(0x20000);
+        this.S = [0x18000, 0x1a000, 0x1c000, 0x1e000];
         this.rom = new Array(8192);
         this.rom.fill(0);
         this.CPU = this.kbd = null;
@@ -240,6 +265,17 @@ class Memo_D3_128 {
     rdROM(a) {
         return this.rom[a];
     }
+    rds(a) {
+        return this.ram[this.S[a >> 13 & 0x3] | a & 0x1fff];
+    }
+    wrs(a, x, v) {
+        a = this.S[a >> 13 & 0x3] | a & 0x1fff;
+        const ov = this.ram[a];
+        this.ram[a] = x ? ov & 0xf0 | v : ov & 0x0f | v << 4;
+    }
+    segs(v) {
+        for (let i = 0, sh = 0; i < 4; i++, sh += 4) this.S[i] = (v >> sh & 0xf) << 13;
+    }
     input(p) {
         switch (p) {
             case 0x00: return (this.con.kbd.length > 0) ? this.con.kbd.shift() : null;
@@ -247,10 +283,6 @@ class Memo_D3_128 {
         }
     }
     output(p, v) {
-        switch (p) {
-            case 0x00: this.con.display(v); break;
-            case 0x01: if (this.kbd) this.kbd.update(v); break;
-        }
     }
     loadROM(dat) {
         const lines = dat.split(/[\r\n]+/);
@@ -275,10 +307,12 @@ function Cpu(memo) { // 15ВМ128-018
     let Z0, Z1, Z2, Z3, Z4, Z5, Z6, Z7, A1, A2, A3, A4, M, YK,
         PX1, PX2, PAD, w10, w9, w8, w7, w11, w4, w3, w2, w1,
         OP, P2, Bb, YP2, P4, P3, YP1, OM, SH, BLP, PPR, PDP, TL1, CIM, tau,
-        PP, A, YPR, ByB, zbus, oldflgs,
+        PP, A, YPR, ByB, zbus, indcnt = 0,
         CURRENT, PREV, JMP = null, cycles = 0,
-        asm_mode = false;       // assembly or microcode mode
-    const S = [0, 0, 0, 0], PRG = new Array(4096),
+        asm_mode = false,       // assembly or microcode mode
+        trace_mode = false;     // trace enabled
+    const PRG = new Array(4096),
+          trace_buff = [],      // trace buffer
     reset = () => {
         Z0 = Z1 = Z2 = Z3 = Z4 = Z5 = Z6 = Z7 = A1 = A2 = A3 = A4 = YK = PP = zbus = 0b0000;
         OP = P2 = YP2 = P4 = P3 = YP1 = OM = SH = BLP = PPR = PDP = tau = 0b0;
@@ -287,14 +321,10 @@ function Cpu(memo) { // 15ВМ128-018
         TL1 = 1;                // special key not pressed
         Bb = 1;                 // no input
         CIM = 1;                // no output
-        A = 0;                  // s_00 0 0000 0000 0000
-        S[0] = 0x18000;         // 1100 0 0000 0000 0000 8192 * 12
-        S[1] = 0x1a000;         // 1101 0 0000 0000 0000 8192 * 13
-        S[2] = 0x1c000;         // 1110 0 0000 0000 0000 8192 * 14
-        S[3] = 0x1e000;         // 1111 0 0000 0000 0000 8192 * 15
+        A = 0;                  // Xss0 0000 0000 0000
         setPC(0b000000000100);  // starting address
         YPR = 0x04; ByB = 0x0f; // remote keyboard check
-        oldflgs = 1;            // lights state
+        indcnt = 0;             // indication
     },
     decode = adr => {
         if (adr === undefined)
@@ -459,25 +489,13 @@ function Cpu(memo) { // 15ВМ128-018
             `.ПДП;:${fmt(PDP,1)}|` +
             `.Вв;:${fmt(Bb,1)} .СИМ;:${fmt(CIM,1)} ` +
             `.УПР;:${fmt(YPR,2)} .ВыВ;:${fmt(ByB,2)}|` +
-            `.S0;:${fmt(S[0],5)} .S1;:${fmt(S[1],5)} .S2;:${fmt(S[2],5)} .S3;:${fmt(S[3],5)}|` +
+            `.S0;:${fmt(memo.S[0],5)} .S1;:${fmt(memo.S[1],5)} .S2;:${fmt(memo.S[2],5)} ` +
+            `.S3;:${fmt(memo.S[3],5)}|` +
             `.ПР;:${fmt(PP,2)} .УП2;:${fmt(YP2,1)} .УП1;:${fmt(YP1,1)} .Пред;:${fmt(PREV,3)}|`,
-    getPC = () => asm_mode ? memo.rd(0x1ff1e) << 8 | memo.rd(0x1ff1f) : CURRENT,
+    getPC = () => asm_mode ? memo.rds(0x7f1e) << 8 | memo.rds(0x7f1f) : CURRENT,
     setPC = v => {
         CURRENT = PREV = v & 0xfff;
         decode();
-    },
-    rdmem = () => {
-        const v = memo.rd(S[A >> 13] | A & 0x1fff);
-        if (w3 < 6) {
-            Z6 = v >> 4 & 0xf; Z7 = v & 0xf;
-        }
-        if ((A >= 0x7ff0 && A <= 0x7fff) || (A >= 0x7fb0 && A <= 0x7fbf))
-            memo.output(0x00, v << 4 | A & 0xf);                                // display
-    },
-    wrmem = x => {
-        const adr = S[A >> 13] | A & 0x1fff,
-              v = memo.rd(adr);
-        memo.wr(adr, x ? v & 0xf0 | zbus : v & 0x0f | zbus << 4);
     },
     step = () => {
         let tmp, abus, bbus;
@@ -489,6 +507,11 @@ function Cpu(memo) { // 15ВМ128-018
             }
             else if (zbus & 0x10) { P2 = 1; zbus &= 0xf; }
         };
+        if (trace_mode && memo.rds(0x7f1e) & 0x80) {
+            const stat = cpuStatus().substr(36).replaceAll('.', '').replaceAll(';:', ':')
+                    .replaceAll('|Ш1', '|\n     Ш1').replaceAll('|S0', '|\n     S0');
+            trace_buff.push(`${fmt(CURRENT, 3)}: ${disasmMC()}\n     ${stat}\n`);
+        }
         switch (w1) {
             case 1:  abus = YK; break; case 2:  abus = PP & M; break;
             case 8:  abus = Z0; break; case 9:  abus = Z1; break;
@@ -530,15 +553,25 @@ function Cpu(memo) { // 15ВМ128-018
             case 6: add(0); zbus = abus ^ bbus; break;
             case 7: add(0); tmp = P3; P2 = P3 = zbus & 0x1; zbus = zbus >> 1 | tmp << 3; break;
         }
-        if (w8 > 7) switch (w8) {
-            case 8:  A = 0x7f00 | w9 << 4 | Z3; rdmem(); break;
-            case 9:  A = (A1 & 0x7) << 12 | A2 << 8 | Z2 << 4 | Z3; rdmem(); break;
-            case 10: A = (A3 & 0x7) << 12 | A4 << 8 | Z2 << 4 | Z3; rdmem(); break;
-            case 11: A = 0x7f00 | w9 << 4 | Z3; wrmem(false); break;
-            case 12: A = 0x7f00 | w9 << 4 | Z3; wrmem(true); break;
-            case 13: wrmem(false); break;
-            case 14: wrmem(true); break;
-        }
+        if (w8 > 7)
+            if (w8 < 11) {
+                switch (w8) {
+                    case 8:  A = 0xff00 | w9 << 4 | Z3; break;
+                    case 9:  A = (A1 & 0x7) << 12 | A2 << 8 | Z2 << 4 | Z3; break;
+                    case 10: A = (A3 & 0x7) << 12 | A4 << 8 | Z2 << 4 | Z3; break;
+                }
+                if (w3 < 6) {
+                    tmp = memo.rds(A);
+                    Z6 = tmp >> 4 & 0xf; Z7 = tmp & 0xf;
+                    if ((A & 0x7fb0) === 0x7fb0 || (A & 0x7ff0) === 0x7ff0) indcnt = 3000;
+                }
+            }
+            else switch (w8) {
+                case 11: A = 0xff00 | w9 << 4 | Z3; memo.wrs(A, false, zbus); break;
+                case 12: A = 0xff00 | w9 << 4 | Z3; memo.wrs(A, true, zbus); break;
+                case 13: memo.wrs(A, false, zbus); break;
+                case 14: memo.wrs(A, true, zbus); break;
+            }
         let data = null;
         PREV = CURRENT;
         if (JMP !== null) {
@@ -585,7 +618,10 @@ function Cpu(memo) { // 15ВМ128-018
             case 5: if (data === null) Z5 = zbus; break;
             case 6: Z6 = zbus; break; case 7: Z7 = zbus; break;
         }
-        if (w8 === 15) YK = zbus;
+        if (w8 === 15) {
+            YK = zbus;
+            if (w10 === 1 && YK === 6) memo.segs(A, S);                         // segments
+        }
         else if (w8 < 8)
             if (w10 !== 1) switch (w8) {
                 case 1: Bb = 0; break;
@@ -610,12 +646,9 @@ function Cpu(memo) { // 15ВМ128-018
             case 12: Z0 &= 0b1110; break; case 13: Z0 &= 0b1101; break;
             case 14: Z0 &= 0b1011; break; case 15: Z0 &= 0b0111; break;
         }
-        tmp = OM << 2 | OP << 1 | (YPR ? Bb : 1);                               // lights
-        if (tmp !== oldflgs) {
-            memo.output(0x01, tmp); oldflgs = tmp;
-        }
         decode(); cycles++;
         if ((cycles & 0x3f) === 0) tau ^= 1;
+        if (indcnt > 0) indcnt--;
         return true;
     },
     setJMP = v => JMP = v & 0xfff,
@@ -626,11 +659,15 @@ function Cpu(memo) { // 15ВМ128-018
             PPR = (v & 0x2) ? 1 : 0;
         }
     },
-    asmMode = v => (v === undefined) ? asm_mode : asm_mode = v;
+    asmMode = v => (v === undefined) ? asm_mode : asm_mode = v,
+    traceMode = v => (v === undefined) ? trace_mode : trace_mode = v;
     return {
         reset, disassembleInstruction, disasmMC, setRegisters, cpuStatus, getPC, setPC, step,
-        setJMP, setTrgs, asmMode, decode,
-        'ticks': () => cycles, 'clearLights': () => OM = OP = 0
+        setJMP, setTrgs, asmMode, traceMode, trace_buff, decode,
+        'ticks': () => cycles, 'clearLights': () => OM = OP = 0,
+        'getState': () => OM << 6 | OP << 5 | (YPR ? 1 : 0) << 4 | Bb << 3 |    // lights
+                ((memo.rds(0x7f1e) & 0x80) ? 1 : 0) << 2 | BLP << 1 | PPR |     // display
+                ((indcnt > 0) ? 1 : 0) << 7                                     // indication
     };
 }
 
@@ -660,6 +697,19 @@ class Monitor_D3_128 extends Monitor {
                 this.emu.memo.CPU.cpu.asmMode(false);
                 this.emu.memo.CPU.cpu.setTrgs(0x8);
                 this.emu.CPU.run();
+                break;
+            case 'trace':
+                if (parms.length < 2) { console.error('missing cond'); break; }
+                tmp = parms[1];
+                if (tmp === '0') this.emu.memo.CPU.cpu.traceMode(false);
+                else {
+                    
+                    this.emu.memo.CPU.cpu.traceMode(true);
+                }
+                break;
+            case 'tbuff':
+                console.log(this.emu.memo.CPU.cpu.trace_buff);
+                this.emu.memo.CPU.cpu.trace_buff.length = 0;
                 break;
             default: await super.handler(parms, cmd); break;
         } } catch (e) { console.error(e.stack); }
@@ -747,13 +797,14 @@ async function main() {
 </span>`;
     scr.appendChild(elem);
     scr_elem.replaceWith(scr);
-    const con = Display_D3_128(elem), tape = NML(),
+    const con = Indicator_D3_128(elem), tape = NML(),
           mem = new Memo_D3_128(con, tape),
           cpu = new GenCpu(mem, 0),
           emu = new Emulator_D3_128(cpu, mem),
           mon = new Monitor_D3_128(emu),
           kbd = new Kbd_D3_128(kbd_elem, con, con_elem, cpu.cpu);
     mem.kbd = kbd;
+    con.setMemo(mem);
     console.log(mem.loadROM(await loadFile('d3_28/pel3_065_001__rom.txt', true)));
     cpu.cpu.reset();
     term.setPrompt('> ');
